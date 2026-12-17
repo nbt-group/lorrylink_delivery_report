@@ -76,11 +76,11 @@
   .range-text { font-size:.8125rem; color:var(--muted); }
 
   /* Summary cards */
-  .cards { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
-  .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); padding:16px 18px; display:flex; align-items:center; gap:14px; border-left:4px solid var(--line-strong); }
-  .card .ic { width:42px; height:42px; border-radius:10px; display:grid; place-items:center; font-size:22px; flex-shrink:0; }
-  .card b { display:block; font-size:1.7rem; line-height:1.15; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
-  .card span { font-size:.78rem; color:var(--muted); font-weight:500; }
+  .cards { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); padding:8px 12px; display:flex; align-items:center; gap:10px; border-left:4px solid var(--line-strong); }
+  .card .ic { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; font-size:16px; flex-shrink:0; }
+  .card b { display:block; font-size:1.2rem; line-height:1.15; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+  .card span { font-size:.72rem; color:var(--muted); font-weight:500; }
   .card.c-jobs { border-left-color:var(--info); } .c-jobs .ic { background:var(--info-soft); color:var(--info); }
   .card.c-qty { border-left-color:var(--road); } .c-qty .ic { background:var(--road-soft); color:var(--road-ink); }
   .card.c-cost { border-left-color:var(--ink-2); } .c-cost .ic { background:#e9edf0; color:var(--ink-2); }
@@ -100,6 +100,12 @@
   td.profit { color:var(--go-ink); font-weight:600; }
   td.date { font-weight:600; }
   td.route { white-space:normal; min-width:190px; }
+  /* fixed column widths, so columns stay put whatever jobs are shown */
+  table { table-layout:fixed; min-width:1400px; }
+  th, td { padding-left:12px; padding-right:12px; }
+  td { white-space:normal; overflow-wrap:break-word; }
+  td.num, td.date { white-space:nowrap; }
+  td.route { min-width:0; }
   .badge { display:inline-flex; align-items:center; gap:4px; font-size:.8rem; font-weight:700; padding:3px 10px; border-radius:999px; background:var(--go-soft); color:var(--go-ink); margin-left:6px; }
   .badge.warn { background:var(--road-soft); color:var(--road-ink); margin-left:0; }
   tbody tr.nobid td { background:var(--road-soft) !important; }
@@ -115,6 +121,44 @@
     main { padding:14px; }
     .tablewrap { max-height:none; }
   }
+</style>
+<style>
+.amend-btn{cursor:pointer;padding:4px 10px;border:1px solid #888;border-radius:6px;background:#fff;color:#222;white-space:nowrap}
+dialog{width:min(420px,92vw);border:0;border-radius:12px;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+dialog label{display:block;margin:10px 0}
+dialog input,dialog select,dialog textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:7px}
+.am-actions{display:flex;justify-content:flex-end;gap:8px}
+.am-actions button{padding:7px 16px;cursor:pointer}
+.am-note td{font-size:12px;color:#8a5a00;background:#fff8e6;white-space:normal;text-align:left}
+</style>
+<style>
+dialog{background:#1e1f23;color:#eee;color-scheme:dark}
+dialog h3{color:#fff}
+dialog label{color:#ddd}
+dialog input,dialog select,dialog textarea{background:#2a2c31;color:#eee;border:1px solid #4a4d55;border-radius:6px}
+dialog .am-actions button,.amend-btn{background:#1e1f23;color:#fff;border:1px solid #4a4d55;border-radius:6px}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+.am-thumb{height:36px;vertical-align:middle;cursor:pointer;border:1px solid #ccc;border-radius:4px}
+#am-list{max-height:180px;overflow:auto;border:1px solid #4a4d55;border-radius:6px;padding:4px 8px}
+dialog .am-line{display:flex;gap:8px;margin:6px 0}
+dialog .am-line input{display:inline;width:auto;margin:0}
+.am-cost{margin-top:12px;border-bottom:1px solid #4a4d55}
+.am-note summary{cursor:pointer;list-style:none;font-weight:600}
+.am-note summary::-webkit-details-marker{display:none}
+.am-note summary::before{content:'>';display:inline-block;margin-right:8px;transition:transform .15s}
+.am-note details[open] summary::before{transform:rotate(90deg)}
+.am-q{margin:10px 0 4px;color:#ddd;font-size:.75rem;font-weight:600}
+.am-choice{display:flex;gap:8px;margin-bottom:10px}
+dialog .am-choice label{flex:1;margin:0;position:relative}
+dialog .am-choice input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.am-choice span{display:block;text-align:center;padding:8px;border:1px solid #4a4d55;border-radius:6px;background:#2a2c31;color:#eee;cursor:pointer}
+.am-choice input:checked+span{background:#fff;color:#111;border-color:#fff}
+.am-choice input:focus-visible+span{outline:2px solid #6ea8fe;outline-offset:2px}
+.am-pic{display:inline-block;position:relative;margin:0 8px 8px 0}
+.am-pic img{height:64px;border-radius:4px;border:1px solid #4a4d55}
+dialog .am-pic button{position:absolute;top:2px;right:2px;cursor:pointer;background:#000;color:#fff;border:0;border-radius:4px}
+</style>
+<style>
 </style>
 </head>
 <body>
@@ -156,6 +200,7 @@
           <button class="chip" id="btn-all">All</button>
         </div>
         <div class="actions">
+          <button type="button" id="btn-special"><i class="ri-edit-line"></i> Special case</button>
           <button id="btn-reload"><i class="ri-refresh-line"></i> Reload</button>
           <button id="btn-csv" class="primary"><i class="ri-download-2-line"></i> Download CSV</button>
         </div>
@@ -168,6 +213,7 @@
     <div class="tablebox">
       <div class="tablewrap">
         <table>
+          <colgroup><col style="width:140px"><col style="width:200px"><col style="width:70px"><col style="width:170px"><col style="width:220px"><col style="width:120px"><col style="width:130px"><col style="width:130px"><col style="width:110px"><col style="width:210px"></colgroup>
           <thead>
             <tr>
               <th>Delivery date</th><th>Item type</th><th class="num">Qty</th>
@@ -214,6 +260,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 let allRows = [];
 let poWarning = '';
+let amendWarning = '';
 let noBidCount = 0;
 let onlyNoBid = false;
 
@@ -314,6 +361,7 @@ async function loadData() {
       // internal job: cost only, no profit. external job: profit rules apply.
       const profit = external ? round2(price * (own ? MARGIN_OWN : MARGIN_SUBCONTRACT)) : 0;
       allRows.push({
+        id: String(j.id), price, origCost: round2(cost), origProfit: profit,
         date,
         item: String(j.item_desc || '').replace(/^Others:\s*/, ''),
         qty: Number(j.quantity) || 0,
@@ -328,6 +376,19 @@ async function loadData() {
         own
       });
     }
+    amends.clear();
+    try {
+      const saved = await fetchAll(() => db.from('job_amendments').select('*').order('id'));
+      for (const x of saved) {
+        if (!amends.has(x.job_id)) amends.set(x.job_id, []);
+        amends.get(x.job_id).push(toEntry(x));
+      }
+      amendWarning = '';
+    } catch (e) {
+      console.error(e);
+      amendWarning = 'Special case records could not be loaded, so totals exclude any amendments: ' + (e.message || e);
+    }
+    allRows.forEach(applyAmend);
     allRows.sort((a, b) => b.date.localeCompare(a.date));
     // Tell the user if no PO column could be found, and which columns the jobs table has
     const sample = jobs[0];
@@ -395,6 +456,12 @@ function render() {
     w.textContent = poWarning;
     $('status').appendChild(w);
   }
+  if (amendWarning) {
+    const w = document.createElement('div');
+    w.className = 'err';
+    w.textContent = amendWarning;
+    $('status').appendChild(w);
+  }
   updateChips();
 
   $('summary').innerHTML =
@@ -414,7 +481,7 @@ function render() {
       <td>${r.po ? esc(r.po) : '<span class="muted">-</span>'}</td>
       <td>${r.external ? '<span class="badge ext">Customer</span>' : '<span class="badge int">Internal</span>'}</td>
       <td>${esc(r.transporter)}${r.own ? '<span class="badge"><i class="ri-truck-fill"></i>Own lorry</span>' : ''}</td>
-    </tr>`).join('')
+    </tr>${amendNotes(r)}`).join('')
     : '<tr><td colspan="10" class="empty"><i class="ri-inbox-line"></i>No jobs in this range.</td></tr>';
 
   $('totalrow').innerHTML = rows.length
@@ -430,10 +497,10 @@ function render() {
 // ==========================================
 function downloadCsv() {
   const rows = filtered();
-  const head = ['Delivery date','Item type','Qty','Source','Destination','Cost (RM)','Profit (RM)','PO number','Type','Transporter'];
+  const head = ['Delivery date','Item type','Qty','Source','Destination','Cost (RM)','Profit (RM)','PO number','Type','Transporter','Original price (RM)','New price (RM)','Customer charged','Reason','Proof'];
   const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const lines = [head.map(cell).join(',')].concat(rows.map(r =>
-    [r.date, r.item, r.qty, r.source, r.dest, r.cost.toFixed(2), r.profit.toFixed(2), r.po, r.external ? 'Customer' : 'Internal', r.transporter + (r.own ? ' (own lorry)' : '')].map(cell).join(',')));
+    [r.date, r.item, r.qty, r.source, r.dest, r.cost.toFixed(2), r.profit.toFixed(2), r.po, r.external ? 'Customer' : 'Internal', r.transporter + (r.own ? ' (own lorry)' : ''), ...amendCsv(r)].map(cell).join(',')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -498,6 +565,237 @@ $('btn-lastmonth').addEventListener('click', () => monthRange(-1));
 $('btn-all').addEventListener('click', () => setRange('', ''));
 $('btn-csv').addEventListener('click', downloadCsv);
 $('btn-reload').addEventListener('click', loadData);
+
+// ==========================================
+// SPECIAL CASE (saved in the job_amendments table)
+// ==========================================
+const amends = new Map();   // job id -> history
+let amendId = null;
+
+const toEntry = (x) => ({
+  type: x.type, newPrice: Number(x.new_price), newProfit: x.new_profit == null ? null : Number(x.new_profit), charged: x.charged, reason: x.reason, proof: x.proof || '',
+  at: new Date(x.created_at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }), by: x.created_by
+});
+
+// suggested profit after a cost change
+function autoProfit(r, newPrice, charged) {
+  if (!r.external) return 0;
+  if (charged) return round2(newPrice * (r.own ? MARGIN_OWN : MARGIN_SUBCONTRACT));
+  return r.own ? r.origProfit : round2(r.origProfit - (newPrice - r.price));
+}
+
+function applyAmend(r) {
+  r.cost = r.origCost; r.profit = r.origProfit;
+  const a = (amends.get(r.id) || []).filter(x => x.type === 'price').at(-1);
+  if (!a) return;
+  r.cost = r.own ? 0 : a.newPrice;
+  r.profit = a.newProfit ?? autoProfit(r, a.newPrice, a.charged);
+}
+
+// proof is a list of pictures; older entries may hold one picture or plain text
+function proofList(p) {
+  if (!p) return [];
+  try { const v = JSON.parse(p); if (Array.isArray(v)) return v; } catch {}
+  return [p];
+}
+const isImage = (p) => String(p).startsWith('data:image/');
+const proofHtml = (p) => proofList(p).map(x => isImage(x)
+  ? ` <img class="am-thumb" src="${esc(x)}" alt="Proof" title="Click to enlarge">`
+  : ' · Proof: ' + esc(x)).join('');
+
+function amendNotes(r) {
+  let price = r.price;
+  const lines = (amends.get(r.id) || []).map(x => {
+    let text;
+    if (x.type === 'price') {
+      text = `We have changed the cost from RM ${money(price)} to RM ${money(x.newPrice)} due to ${esc(x.reason)} (${x.charged ? 'charged to customer' : 'not charged to customer'})${x.newProfit == null ? '' : `, profit RM ${money(x.newProfit)}`}`;
+      price = x.newPrice;
+    } else text = `No cost change (RM ${money(price)}): ${esc(x.reason)}`;
+    return `<div>✓ ${text}${proofHtml(x.proof)} · ${esc(x.at)}, ${esc(x.by)}</div>`;
+  });
+  return lines.length ? `<tr class="am-note"><td colspan="10"><details><summary>Notes (${lines.length})</summary>${lines.join('')}</details></td></tr>` : '';
+}
+
+function amendCsv(r) {
+  const list = amends.get(r.id) || [];
+  const p = list.filter(x => x.type === 'price').at(-1);
+  return [r.price.toFixed(2), p ? p.newPrice.toFixed(2) : '', p ? (p.charged ? 'Yes' : 'No') : '',
+    list.map(x => x.reason).join(' | '), list.map(x => { const p = proofList(x.proof); return p.some(isImage) ? `${p.length} picture(s) attached` : p.join(', '); }).filter(Boolean).join(' | ')];
+}
+
+const dlg = document.createElement('dialog');
+dlg.innerHTML = `<form id="am-form">
+  <h3>Special case</h3>
+  <label>PO number<input id="am-find" type="text" autocomplete="off" placeholder="Type the PO number"></label>
+  <label>Which job?<select id="am-job" required></select></label>
+  <div id="am-fields" style="display:none">
+    <div id="am-costs"></div>
+    <div class="am-q">Charge the customer for the change?</div>
+    <div class="am-choice" role="radiogroup" aria-label="Charge the customer for the change?">
+      <label><input type="radio" name="am-charged" value="no" checked><span>No</span></label>
+      <label><input type="radio" name="am-charged" value="yes"><span>Yes</span></label>
+    </div>
+    <label>Reason<textarea id="am-reason" rows="3"></textarea></label>
+    <label>Proof: add pictures, or press Ctrl+V to paste a screenshot<input id="am-proof" type="file" accept="image/*" multiple></label>
+    <div id="am-pics"></div>
+  </div>
+  <div class="am-actions"><button type="button" id="am-cancel">Cancel</button><button type="submit" id="am-save" disabled>Save</button></div>
+</form>`;
+document.body.appendChild(dlg);
+
+const viewer = document.createElement('dialog');
+viewer.innerHTML = '<img id="am-big" alt="Proof" style="max-width:100%"><div class="am-actions"><button type="button" id="am-close">Close</button></div>';
+document.body.appendChild(viewer);
+$('am-close').addEventListener('click', () => viewer.close());
+$('rows').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('am-thumb')) return;
+  $('am-big').src = e.target.src;
+  viewer.showModal();
+});
+
+const currentPrice = (r) => (amends.get(r.id) || []).filter(x => x.type === 'price').at(-1)?.newPrice ?? r.price;
+let openId = null;   // the job chosen in the Special case window
+const ticked = () => allRows.filter(r => r.id === openId);
+
+function showFields() {
+  const rows = ticked();
+  const typed = {};
+  document.querySelectorAll('.am-to').forEach(i => typed[i.dataset.id] = i.value);
+  const typedProfit = {};
+  document.querySelectorAll('.am-profit[data-manual]').forEach(i => typedProfit[i.dataset.id] = i.value);
+  $('am-fields').style.display = rows.length ? '' : 'none';
+  $('am-save').disabled = !rows.length;
+  $('am-reason').required = rows.length > 0;
+  $('am-costs').innerHTML = rows.map(r => `
+    <div class="am-cost"><b>${esc(r.po || 'No PO')}</b>
+      <label>Cost from (RM)<input readonly value="${currentPrice(r).toFixed(2)}"></label>
+      <label>Cost to (RM)<input class="am-to" data-id="${esc(r.id)}" type="number" min="0" step="0.01" required value="${esc(typed[r.id] ?? currentPrice(r).toFixed(2))}"></label>
+      <label>Profit from (RM)<input readonly value="${r.profit.toFixed(2)}"></label>
+      <label>Profit to (RM)<input class="am-profit" data-id="${esc(r.id)}" type="number" step="0.01" required ${r.id in typedProfit ? 'data-manual="1"' : ''} value="${esc(typedProfit[r.id] ?? r.profit.toFixed(2))}"></label>
+    </div>`).join('');
+}
+
+// Profit to follows the cost and Yes/No until someone types their own figure
+$('am-form').addEventListener('input', (e) => {
+  if (e.target.classList.contains('am-profit')) { e.target.dataset.manual = '1'; return; }
+  if (!e.target.classList.contains('am-to') && e.target.name !== 'am-charged') return;
+  const r = ticked()[0];
+  const box = document.querySelector('.am-profit');
+  if (!r || !box || box.dataset.manual) return;
+  const price = Number(document.querySelector('.am-to').value);
+  const same = price === Number(currentPrice(r).toFixed(2));
+  const charged = document.querySelector('[name=am-charged]:checked').value === 'yes';
+  box.value = (same ? r.profit : autoProfit(r, price, charged)).toFixed(2);
+});
+
+// Shrinks the picture so it can be saved with the record
+async function readImage(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+
+let pics = [];   // pictures waiting to be saved
+
+function showPics() {
+  $('am-pics').innerHTML = pics.map((p, i) =>
+    `<span class="am-pic"><img src="${p}" alt="Picture ${i + 1}"><button type="button" data-i="${i}" title="Remove">✕</button></span>`).join('');
+}
+
+async function addPics(files) {
+  for (const file of files) {
+    try { pics.push(await readImage(file)); }
+    catch { alert('Could not read that picture.'); }
+  }
+  showPics();
+}
+
+$('am-proof').addEventListener('change', () => {
+  const files = [...$('am-proof').files];
+  $('am-proof').value = '';   // so the next one is added, not replaced
+  addPics(files);
+});
+
+document.addEventListener('paste', (e) => {
+  if (!dlg.open) return;
+  const files = [...(e.clipboardData?.items || [])]
+    .filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
+  if (!files.length) return;   // normal text paste
+  e.preventDefault();
+  addPics(files);
+});
+
+$('am-pics').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  pics.splice(Number(b.dataset.i), 1);
+  showPics();
+});
+
+$('btn-special').addEventListener('click', () => {
+  openId = null;
+  $('am-form').reset();
+  pics = [];
+  showPics();
+  fillJobs();
+  $('am-costs').innerHTML = '';
+  showFields();
+  dlg.showModal();
+});
+// lists the jobs that match what was typed; picks the job by itself when only one matches
+function fillJobs() {
+  const plain = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');   // "pt008" finds "PT-008"
+  const q = plain($('am-find').value);
+  const list = allRows.filter(r => !q || plain(r.po).includes(q));
+  $('am-job').innerHTML = `<option value="">${list.length ? 'Choose a job' : 'No job with this PO'}</option>` + list.map(r =>
+    `<option value="${esc(r.id)}">${esc([r.po || 'No PO', fmtDate(r.date), r.item, r.dest].join(' · '))}</option>`).join('');
+  openId = q && list.length === 1 ? list[0].id : null;
+  if (openId) $('am-job').value = openId;
+}
+$('am-find').addEventListener('input', () => { fillJobs(); showFields(); });
+// Enter in the PO box must not save the form
+$('am-find').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+$('am-job').addEventListener('change', () => { openId = $('am-job').value; showFields(); });
+$('am-cancel').addEventListener('click', () => dlg.close());
+
+$('am-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const rows = ticked();
+  const reason = $('am-reason').value.trim();
+  if (!rows.length || !reason) return;
+  if (!pics.length) { alert('Add at least one picture as proof.'); return; }
+  $('am-save').disabled = true;   // stops double entries
+  try {
+    const proof = JSON.stringify(pics);
+    const charged = document.querySelector('[name=am-charged]:checked').value === 'yes';
+    const entries = rows.map(r => {
+      const newPrice = Number(document.querySelector(`.am-to[data-id="${r.id}"]`).value);
+      const newProfit = Number(document.querySelector(`.am-profit[data-id="${r.id}"]`).value);
+      const same = newPrice === Number(currentPrice(r).toFixed(2)) && newProfit === Number(r.profit.toFixed(2));
+      const type = same ? 'none' : 'price';
+      return { job_id: r.id, type, new_price: type === 'price' ? newPrice : null, new_profit: type === 'price' ? newProfit : null, charged: type === 'price' && charged, reason, proof };
+    });
+    const { data, error } = await db.from('job_amendments').insert(entries).select();
+    if (error) throw error;
+    for (const x of data) {
+      if (!amends.has(x.job_id)) amends.set(x.job_id, []);
+      amends.get(x.job_id).push(toEntry(x));
+    }
+    allRows.forEach(applyAmend);
+    dlg.close();
+    render();
+  } catch (err) {
+    alert('Not saved: ' + err.message);
+    $('am-save').disabled = false;
+  }
+});
 
 checkSession();
 </script>
