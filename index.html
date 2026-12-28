@@ -32,7 +32,7 @@
   .brand-name { font-size:1.05rem; font-weight:700; }
   .brand-sub { font-weight:400; opacity:.75; margin-left:6px; }
 
-  main { max-width:1280px; margin:0 auto; padding:20px 24px 40px; display:flex; flex-direction:column; gap:16px; }
+  main { max-width:1400px; margin:0 auto; padding:20px 24px 40px; display:flex; flex-direction:column; gap:16px; }
 
   /* Generic */
   .panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); padding:18px; }
@@ -106,6 +106,11 @@
   td { white-space:normal; overflow-wrap:break-word; }
   td.num, td.date { white-space:nowrap; }
   td.route { min-width:0; }
+  table { min-width:1100px; font-size:13px; }
+  th, td { padding:8px; line-height:1.35; }
+  th { font-size:11px; letter-spacing:0; white-space:normal; vertical-align:bottom; }
+  td a { color:var(--info); font-weight:600; text-decoration:underline; }
+  td .badge { font-size:11px; padding:2px 8px; margin-left:0; }
   .badge { display:inline-flex; align-items:center; gap:4px; font-size:.8rem; font-weight:700; padding:3px 10px; border-radius:999px; background:var(--go-soft); color:var(--go-ink); margin-left:6px; }
   .badge.warn { background:var(--road-soft); color:var(--road-ink); margin-left:0; }
   tbody tr.nobid td { background:var(--road-soft) !important; }
@@ -159,9 +164,27 @@ dialog .am-choice input{position:absolute;opacity:0;width:1px;height:1px;margin:
 dialog .am-pic button{position:absolute;top:2px;right:2px;cursor:pointer;background:#000;color:#fff;border:0;border-radius:4px}
 </style>
 <style>
+  /* give the table as much room as possible, especially on laptops */
+  main { max-width:1600px; padding:12px 12px 12px; gap:10px; }
+  .tablewrap { max-height:calc(100vh - 26px); min-height:320px; }
+  .actions { flex-wrap:wrap; }
+  @media (max-width:900px) { .tablewrap { max-height:75vh; min-height:0; } }
+  @media (max-width:1600px) {
+    .panel.filters { padding:12px; gap:8px; }
+    .filters input, .filters button { height:34px; }
+    .search-wrap i { bottom:8px; }
+  }
+  th[data-key] { cursor:pointer; user-select:none; }
+  th[data-key]:hover, th[data-key]:focus-visible { background:var(--info-soft); }
+  #colmenu { position:fixed; z-index:20; background:#fff; border:1px solid var(--line-strong); border-radius:10px; box-shadow:0 10px 30px rgba(18,53,64,.2); padding:8px; min-width:200px; max-height:80vh; overflow:auto; }
+  #colmenu label { display:flex; align-items:center; gap:8px; margin:0; padding:6px 8px; font-size:13px; font-weight:500; cursor:pointer; }
+  #colmenu input { width:16px; height:16px; margin:0; }
+  #colmenu button { width:100%; justify-content:center; height:34px; margin-top:6px; }
 </style>
 </head>
 <body>
+
+<div id="colmenu" class="hidden"></div>
 
 <header>
   <div class="brand">
@@ -200,6 +223,7 @@ dialog .am-pic button{position:absolute;top:2px;right:2px;cursor:pointer;backgro
           <button class="chip" id="btn-all">All</button>
         </div>
         <div class="actions">
+          <button type="button" id="btn-cols"><i class="ri-layout-column-line"></i> Columns</button>
           <button type="button" id="btn-special"><i class="ri-edit-line"></i> Special case</button>
           <button id="btn-reload"><i class="ri-refresh-line"></i> Reload</button>
           <button id="btn-csv" class="primary"><i class="ri-download-2-line"></i> Download CSV</button>
@@ -213,14 +237,9 @@ dialog .am-pic button{position:absolute;top:2px;right:2px;cursor:pointer;backgro
     <div class="tablebox">
       <div class="tablewrap">
         <table>
-          <colgroup><col style="width:140px"><col style="width:200px"><col style="width:70px"><col style="width:170px"><col style="width:220px"><col style="width:120px"><col style="width:130px"><col style="width:130px"><col style="width:110px"><col style="width:210px"></colgroup>
+          <colgroup id="cols"></colgroup>
           <thead>
-            <tr>
-              <th>Delivery date</th><th>Item type</th><th class="num">Qty</th>
-              <th>Source</th><th>Destination</th>
-              <th class="num">Cost (RM)</th><th class="num">Profit (RM)</th>
-              <th>PO number</th><th>Type</th><th>Transporter</th>
-            </tr>
+            <tr id="headrow"></tr>
             <tr id="totalrow"></tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -244,7 +263,7 @@ const PO_FIELD = 'po_number';
 
 // Own lorry (our company's transporter account).
 // Match by transporters.id (uuid) or by company name (case-insensitive). Either one is enough.
-// Every job done by an own lorry counts as a customer job, whatever its PO number or date.
+// An own lorry has no transporter cost. It is a customer job only if the PO prefix matches.
 const OWN_TRANSPORTER_IDS = ['caaa854d-ba4c-4ed5-9435-b051840669ac'];   // Rentak Tegap
 const OWN_TRANSPORTER_NAMES = ['Rentak Tegap'];
 
@@ -314,6 +333,92 @@ async function fetchAll(build) {
   return out;
 }
 
+// What we charge the customer: TPT INV + profit. Internal jobs are not charged.
+const invAmt = (r) => r.external ? round2(r.cost + r.profit) : null;
+
+// Jira links (or NOR-123 keys) become a short clickable key
+const JIRA_BASE = 'https://nbtmarketing.atlassian.net/jira/browse/';
+function poHtml(po) {
+  if (!po) return '<span class="muted">-</span>';
+  const url = /^https?:\/\/\S+$/i.test(po) ? po : (/^NOR-\d+$/i.test(po) ? JIRA_BASE + po.toUpperCase() : '');
+  if (!url) return esc(po);
+  const key = url.match(/[A-Z][A-Z0-9]+-\d+/i);
+  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(key ? key[0].toUpperCase() : 'Open link')}</a>`;
+}
+
+// ==========================================
+// COLUMNS (order, show/hide, sorting)
+// ==========================================
+const dash = '<span class="muted">-</span>';
+const COLS = [
+  { key:'date', label:'Delivery date', w:96, cls:'date', val:r => r.date, html:r => esc(fmtDate(r.date)) },
+  { key:'item', label:'Item type', w:100, val:r => r.item },
+  { key:'qty', label:'Qty', w:52, cls:'num', val:r => r.qty },
+  { key:'source', label:'Source', w:130, cls:'route', val:r => r.source },
+  { key:'dest', label:'Destination', w:150, cls:'route', val:r => r.dest },
+  { key:'inv', label:'INV AMT (RM)', w:98, cls:'num', val:r => invAmt(r), html:r => invAmt(r) === null ? dash : money(invAmt(r)), total:true },
+  { key:'cost', label:'TPT INV (RM)', w:94, cls:'num', val:r => r.cost, html:r => money(r.cost), total:true },
+  { key:'profit', label:'Profit (RM)', w:90, cls:'num profit', val:r => r.profit, html:r => money(r.profit), total:true },
+  { key:'po', label:'PO number', w:84, val:r => r.po.replace(/^https?:\/\/.*\//i, ''), html:r => poHtml(r.po) },
+  { key:'type', label:'Type', w:86, val:r => r.external ? 'Customer' : 'Internal', html:r => r.external ? '<span class="badge ext">Customer</span>' : '<span class="badge int">Internal</span>' },
+  { key:'transporter', label:'Transporter', w:124, val:r => r.transporter, html:r => esc(r.transporter) + (r.own ? '<span class="badge"><i class="ri-truck-fill"></i>Own lorry</span>' : '') }
+];
+
+// the choice is remembered in this browser
+const HIDDEN_KEY = 'report-hidden-columns';
+let hidden = new Set();
+try { hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')); } catch {}
+const saveHidden = () => { try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch {} };
+const shownCols = () => COLS.filter(c => !hidden.has(c.key));
+let sortKey = 'date', sortDir = -1;   // newest first
+
+// filtered rows in the chosen order; empty values always go last
+function sorted() {
+  const col = COLS.find(c => c.key === sortKey);
+  return filtered().sort((a, b) => {
+    const x = col.val(a), y = col.val(b);
+    const ex = x === null || x === '', ey = y === null || y === '';
+    if (ex || ey) return ex - ey;
+    return sortDir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }));
+  });
+}
+
+function sortBy(key) {
+  if (key === sortKey) sortDir = -sortDir;
+  else { sortKey = key; sortDir = 1; }
+  render();
+}
+
+function openColMenu(x, y) {
+  const m = $('colmenu');
+  m.innerHTML = COLS.map(c => `<label><input type="checkbox" value="${c.key}" ${hidden.has(c.key) ? '' : 'checked'}>${c.label}</label>`).join('')
+    + '<button type="button" id="cols-all">Show all</button>';
+  m.classList.remove('hidden');
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+}
+const closeColMenu = () => $('colmenu').classList.add('hidden');
+
+$('btn-cols').addEventListener('click', (e) => {
+  const b = e.currentTarget.getBoundingClientRect();
+  openColMenu(b.left, b.bottom + 6);
+});
+$('colmenu').addEventListener('change', (e) => {
+  if (e.target.checked) hidden.delete(e.target.value);
+  else if (shownCols().length > 1) hidden.add(e.target.value);
+  else e.target.checked = true;   // keep at least one column
+  saveHidden(); render();
+});
+$('colmenu').addEventListener('click', (e) => {
+  if (e.target.id !== 'cols-all') return;
+  hidden.clear(); saveHidden(); closeColMenu(); render();
+});
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#colmenu, #btn-cols')) closeColMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeColMenu(); });
+$('headrow').addEventListener('click', (e) => { const th = e.target.closest('th'); if (th) sortBy(th.dataset.key); });
+$('headrow').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) sortBy(e.target.dataset.key); });
+$('headrow').addEventListener('contextmenu', (e) => { e.preventDefault(); openColMenu(e.clientX, e.clientY); });
+
 // ==========================================
 // LOAD DATA (read only)
 // ==========================================
@@ -355,15 +460,14 @@ async function loadData() {
       const cost = own ? 0 : price;
       const po = poOf(j);
       const date = b.proposed_date || j.delivery_date || '';
-      // own lorry jobs always count as customer jobs; otherwise only the PO prefix counts (no date rule)
-      const external = own
-        || po.toUpperCase().startsWith(EXTERNAL_PO_PREFIX.toUpperCase());
+      // only the PO prefix makes a customer job, own lorry included (no date rule)
+      const external = po.toUpperCase().startsWith(EXTERNAL_PO_PREFIX.toUpperCase());
       // internal job: cost only, no profit. external job: profit rules apply.
       const profit = external ? round2(price * (own ? MARGIN_OWN : MARGIN_SUBCONTRACT)) : 0;
       allRows.push({
         id: String(j.id), price, origCost: round2(cost), origProfit: profit,
         date,
-        item: String(j.item_desc || '').replace(/^Others:\s*/, ''),
+        item: String(j.item_desc || '').replace(/^Others?:\s*/, ''),
         qty: Number(j.quantity) || 0,
         source: j.source_loc || '',
         dest: stopsOf(j).join(' / '),
@@ -397,7 +501,7 @@ async function loadData() {
       const cols = Object.keys(sample);
       console.log('jobs columns:', cols);
       if (PO_FIELD ? !(PO_FIELD in sample) : !allRows.some(r => r.po)) {
-        poWarning = 'No PO number column found in the jobs table. Columns: ' + cols.join(', ') + '. Set PO_FIELD at the top of report.html.';
+        poWarning = 'No PO number column found in the jobs table. Columns: ' + cols.join(', ') + '. Set PO_FIELD at the top of this file.';
       }
     }
     render();
@@ -443,9 +547,10 @@ function updateChips() {
 }
 
 function render() {
-  const rows = filtered();
+  const rows = sorted();
   const totalCost = rows.reduce((s, r) => s + r.cost, 0);
   const totalProfit = rows.reduce((s, r) => s + r.profit, 0);
+  const totalInv = rows.reduce((s, r) => s + (invAmt(r) ?? 0), 0);
 
   const from = $('from').value, to = $('to').value;
   const rangeText = (from || to) ? `${from ? fmtDate(from) : 'Start'} - ${to ? fmtDate(to) : 'Today'}` : 'All dates';
@@ -466,26 +571,22 @@ function render() {
 
   $('summary').innerHTML =
     `<div class="card c-jobs"><div class="ic"><i class="ri-truck-line"></i></div><div><b>${rows.length}</b><span>Jobs</span></div></div>` +
-    `<div class="card c-cost"><div class="ic"><i class="ri-wallet-3-line"></i></div><div><b>RM ${money(totalCost)}</b><span>Total cost</span></div></div>` +
+    `<div class="card c-cost"><div class="ic"><i class="ri-wallet-3-line"></i></div><div><b>RM ${money(totalCost)}</b><span>Total TPT INV</span></div></div>` +
     `<div class="card c-profit"><div class="ic"><i class="ri-line-chart-line"></i></div><div><b>RM ${money(totalProfit)}</b><span>Total profit</span></div></div>`;
 
-  $('rows').innerHTML = rows.length ? rows.map(r => `
-    <tr>
-      <td class="date">${esc(fmtDate(r.date))}</td>
-      <td>${esc(r.item)}</td>
-      <td class="num">${r.qty}</td>
-      <td class="route">${esc(r.source)}</td>
-      <td class="route">${esc(r.dest)}</td>
-      <td class="num">${money(r.cost)}</td>
-      <td class="num profit">${money(r.profit)}</td>
-      <td>${r.po ? esc(r.po) : '<span class="muted">-</span>'}</td>
-      <td>${r.external ? '<span class="badge ext">Customer</span>' : '<span class="badge int">Internal</span>'}</td>
-      <td>${esc(r.transporter)}${r.own ? '<span class="badge"><i class="ri-truck-fill"></i>Own lorry</span>' : ''}</td>
-    </tr>${amendNotes(r)}`).join('')
-    : '<tr><td colspan="10" class="empty"><i class="ri-inbox-line"></i>No jobs in this range.</td></tr>';
+  const cols = shownCols();
+  const sums = { inv: totalInv, cost: totalCost, profit: totalProfit };
+  $('cols').innerHTML = cols.map(c => `<col style="width:${c.w}px">`).join('');
+  document.querySelector('table').style.minWidth = Math.min(1100, cols.reduce((s, c) => s + c.w, 0)) + 'px';
+  $('headrow').innerHTML = cols.map(c => `<th data-key="${c.key}" tabindex="0" class="${c.cls?.startsWith('num') ? 'num' : ''}" title="Click to sort, right-click to choose columns" aria-sort="${c.key !== sortKey ? 'none' : sortDir > 0 ? 'ascending' : 'descending'}">${c.label}${c.key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
 
+  $('rows').innerHTML = rows.length ? rows.map(r => `
+    <tr>${cols.map(c => `<td class="${c.cls || ''}">${c.html ? c.html(r) : esc(c.val(r))}</td>`).join('')}</tr>${amendNotes(r, cols.length)}`).join('')
+    : `<tr><td colspan="${cols.length}" class="empty"><i class="ri-inbox-line"></i>No jobs in this range.</td></tr>`;
+
+  const labelAt = cols[0].total ? -1 : 0;
   $('totalrow').innerHTML = rows.length
-    ? `<td colspan="5">Total</td><td class="num">${money(totalCost)}</td><td class="num profit">${money(totalProfit)}</td><td colspan="3"></td>`
+    ? cols.map((c, i) => `<td class="${c.total ? c.cls : ''}">${c.total ? (i === 0 ? 'Total ' : '') + money(sums[c.key]) : i === labelAt ? 'Total' : ''}</td>`).join('')
     : '';
   // keep the Total row right under the header row
   const headRow = document.querySelector('thead tr');
@@ -496,11 +597,11 @@ function render() {
 // CSV (opens correctly in Excel)
 // ==========================================
 function downloadCsv() {
-  const rows = filtered();
-  const head = ['Delivery date','Item type','Qty','Source','Destination','Cost (RM)','Profit (RM)','PO number','Type','Transporter','Original price (RM)','New price (RM)','Customer charged','Reason','Proof'];
+  const rows = sorted();
+  const head = ['Delivery date','Item type','Qty','Source','Destination','INV AMT (RM)','TPT INV (RM)','Profit (RM)','PO number','Type','Transporter','Original price (RM)','New price (RM)','Customer charged','Reason','Proof'];
   const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const lines = [head.map(cell).join(',')].concat(rows.map(r =>
-    [r.date, r.item, r.qty, r.source, r.dest, r.cost.toFixed(2), r.profit.toFixed(2), r.po, r.external ? 'Customer' : 'Internal', r.transporter + (r.own ? ' (own lorry)' : ''), ...amendCsv(r)].map(cell).join(',')));
+    [r.date, r.item, r.qty, r.source, r.dest, invAmt(r)?.toFixed(2) ?? '', r.cost.toFixed(2), r.profit.toFixed(2), r.po, r.external ? 'Customer' : 'Internal', r.transporter + (r.own ? ' (own lorry)' : ''), ...amendCsv(r)].map(cell).join(',')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -589,7 +690,7 @@ function applyAmend(r) {
   const a = (amends.get(r.id) || []).filter(x => x.type === 'price').at(-1);
   if (!a) return;
   r.cost = r.own ? 0 : a.newPrice;
-  r.profit = a.newProfit ?? autoProfit(r, a.newPrice, a.charged);
+  r.profit = r.external ? (a.newProfit ?? autoProfit(r, a.newPrice, a.charged)) : 0;
 }
 
 // proof is a list of pictures; older entries may hold one picture or plain text
@@ -603,7 +704,7 @@ const proofHtml = (p) => proofList(p).map(x => isImage(x)
   ? ` <img class="am-thumb" src="${esc(x)}" alt="Proof" title="Click to enlarge">`
   : ' · Proof: ' + esc(x)).join('');
 
-function amendNotes(r) {
+function amendNotes(r, span) {
   let price = r.price;
   const lines = (amends.get(r.id) || []).map(x => {
     let text;
@@ -613,7 +714,7 @@ function amendNotes(r) {
     } else text = `No cost change (RM ${money(price)}): ${esc(x.reason)}`;
     return `<div>✓ ${text}${proofHtml(x.proof)} · ${esc(x.at)}, ${esc(x.by)}</div>`;
   });
-  return lines.length ? `<tr class="am-note"><td colspan="10"><details><summary>Notes (${lines.length})</summary>${lines.join('')}</details></td></tr>` : '';
+  return lines.length ? `<tr class="am-note"><td colspan="${span}"><details><summary>Notes (${lines.length})</summary>${lines.join('')}</details></td></tr>` : '';
 }
 
 function amendCsv(r) {
@@ -671,7 +772,7 @@ function showFields() {
       <label>Cost from (RM)<input readonly value="${currentPrice(r).toFixed(2)}"></label>
       <label>Cost to (RM)<input class="am-to" data-id="${esc(r.id)}" type="number" min="0" step="0.01" required value="${esc(typed[r.id] ?? currentPrice(r).toFixed(2))}"></label>
       <label>Profit from (RM)<input readonly value="${r.profit.toFixed(2)}"></label>
-      <label>Profit to (RM)<input class="am-profit" data-id="${esc(r.id)}" type="number" step="0.01" required ${r.id in typedProfit ? 'data-manual="1"' : ''} value="${esc(typedProfit[r.id] ?? r.profit.toFixed(2))}"></label>
+      <label>Profit to (RM)<input class="am-profit" data-id="${esc(r.id)}" type="number" step="0.01" required ${r.external ? '' : 'readonly'} ${r.id in typedProfit ? 'data-manual="1"' : ''} value="${esc(typedProfit[r.id] ?? r.profit.toFixed(2))}"></label>
     </div>`).join('');
 }
 
