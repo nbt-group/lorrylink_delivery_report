@@ -180,6 +180,35 @@ dialog .am-pic button{position:absolute;top:2px;right:2px;cursor:pointer;backgro
   #colmenu label { display:flex; align-items:center; gap:8px; margin:0; padding:6px 8px; font-size:13px; font-weight:500; cursor:pointer; }
   #colmenu input { width:16px; height:16px; margin:0; }
   #colmenu button { width:100%; justify-content:center; height:34px; margin-top:6px; }
+@media (min-width:900px) { .cards { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (min-width:901px) { main { padding:16px 48px; } }
+.pay { display:flex; align-items:center; gap:8px; font-size:11px; }
+.pay input[type=checkbox] { width:15px; height:15px; flex-shrink:0; margin:0; cursor:pointer; accent-color:var(--go); }
+.pay-main { flex:1; min-width:0; }
+.pay-state { display:block; color:var(--go-ink); font-weight:700; }
+.pay input.pay-remark { width:100%; height:20px; padding:0 4px; font-size:12px; border-color:transparent; background:transparent; }
+.pay input.pay-remark:hover, .pay input.pay-remark:focus { border-color:var(--line-strong); background:#fff; color:var(--ink); }
+tbody td.paycol { padding:4px 8px; }
+</style>
+<style>
+/* roomier layout: smaller type and controls, more space between blocks */
+@media (min-width:901px) {
+  main { padding:24px 48px 40px; }
+  #report-view { gap:22px !important; }
+  header { padding:10px 48px; }
+  .filters { padding:22px 24px !important; }
+  .filters-top, .filters-bottom { gap:16px; }
+  .filters-bottom { margin-top:8px; }
+  .filters input, .filters button { height:36px; font-size:13px; }
+  .filters .chip { height:30px; font-size:12px; }
+  .cards { gap:18px; }
+  .card { padding:14px 18px; gap:14px; border-left-width:3px; box-shadow:none; }
+  .card b { font-size:1.1rem; }
+  .tablewrap table { font-size:13.5px; }
+  .tablewrap th, .tablewrap td { padding:18px 14px; line-height:1.55; }
+  .tablewrap th { font-size:11px; }
+  .tablewrap td.paycol { padding:8px 14px; }
+}
 </style>
 </head>
 <body>
@@ -221,6 +250,11 @@ dialog .am-pic button{position:absolute;top:2px;right:2px;cursor:pointer;backgro
           <button class="chip" id="btn-thismonth">This month</button>
           <button class="chip" id="btn-lastmonth">Last month</button>
           <button class="chip" id="btn-all">All</button>
+        </div>
+        <div class="chips" role="group" aria-label="Payment">
+          <button class="chip is-active" data-pay="">All payments</button>
+          <button class="chip" data-pay="unpaid">Unpaid</button>
+          <button class="chip" data-pay="paid">Paid</button>
         </div>
         <div class="actions">
           <button type="button" id="btn-cols"><i class="ri-layout-column-line"></i> Columns</button>
@@ -282,6 +316,11 @@ let poWarning = '';
 let amendWarning = '';
 let noBidCount = 0;
 let onlyNoBid = false;
+const pays = new Map();   // job id -> { paid_at, remark }, from jobs.payment
+let payWarning = '';
+let payFilter = '';       // '', 'paid' or 'unpaid'
+const payOf = (id) => pays.get(id) || { paid_at: null, remark: '' };
+const fmtTime = (s) => new Date(s).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 
 // ==========================================
 // HELPERS
@@ -346,16 +385,27 @@ function poHtml(po) {
   return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(key ? key[0].toUpperCase() : 'Open link')}</a>`;
 }
 
+// Paid cell: only customer jobs are collected from
+function payHtml(r) {
+  if (!r.external) return '<span class="muted">-</span>';
+  const p = payOf(r.id), off = payWarning ? 'disabled' : '';
+  return `<div class="pay${p.paid_at ? ' is-paid' : ''}" data-id="${esc(r.id)}">
+    <input type="checkbox" class="pay-tick" aria-label="Paid" ${p.paid_at ? 'checked' : ''} ${off}>
+    <div class="pay-main">${p.paid_at ? `<span class="pay-state">${esc(fmtTime(p.paid_at))}</span>` : ''}
+    <input type="text" class="pay-remark" placeholder="Remark" aria-label="Payment remark" value="${esc(p.remark)}" ${off}></div></div>`;
+}
+
 // ==========================================
 // COLUMNS (order, show/hide, sorting)
 // ==========================================
 const dash = '<span class="muted">-</span>';
 const COLS = [
   { key:'date', label:'Delivery date', w:96, cls:'date', val:r => r.date, html:r => esc(fmtDate(r.date)) },
-  { key:'item', label:'Item type', w:100, val:r => r.item },
+  { key:'item', label:'Item type', w:136, val:r => r.item },
   { key:'qty', label:'Qty', w:52, cls:'num', val:r => r.qty },
   { key:'source', label:'Source', w:130, cls:'route', val:r => r.source },
   { key:'dest', label:'Destination', w:150, cls:'route', val:r => r.dest },
+  { key:'paid', label:'Paid', w:170, cls:'paycol', val:r => r.external ? (payOf(r.id).paid_at || 'Unpaid') : '', html:r => payHtml(r) },
   { key:'inv', label:'INV AMT (RM)', w:98, cls:'num', val:r => invAmt(r), html:r => invAmt(r) === null ? dash : money(invAmt(r)), total:true },
   { key:'cost', label:'TPT INV (RM)', w:94, cls:'num', val:r => r.cost, html:r => money(r.cost), total:true },
   { key:'profit', label:'Profit (RM)', w:90, cls:'num profit', val:r => r.profit, html:r => money(r.profit), total:true },
@@ -492,6 +542,10 @@ async function loadData() {
       console.error(e);
       amendWarning = 'Special case records could not be loaded, so totals exclude any amendments: ' + (e.message || e);
     }
+    pays.clear();
+    for (const j of jobs) pays.set(String(j.id), { paid_at: j.payment?.paid_at || null, remark: j.payment?.remark || '' });
+    payWarning = jobs[0] && !('payment' in jobs[0])
+      ? 'Payment cannot be saved yet: run add_payment_column.sql in Supabase, then press Reload.' : '';
     allRows.forEach(applyAmend);
     allRows.sort((a, b) => b.date.localeCompare(a.date));
     // Tell the user if no PO column could be found, and which columns the jobs table has
@@ -520,8 +574,9 @@ function filtered() {
   return allRows.filter(r => {
     if (from && (!r.date || r.date < from)) return false;
     if (to && (!r.date || r.date > to)) return false;
+    if (payFilter && (!r.external || !!payOf(r.id).paid_at !== (payFilter === 'paid'))) return false;
     if (words.length) {
-      const hay = [r.item, r.source, r.dest, r.po, r.transporter].join(' ').toLowerCase();
+      const hay = [r.item, r.source, r.dest, r.po, r.transporter, payOf(r.id).remark].join(' ').toLowerCase();
       if (!words.every(w => hay.includes(w))) return false;
     }
     return true;
@@ -567,17 +622,26 @@ function render() {
     w.textContent = amendWarning;
     $('status').appendChild(w);
   }
+  if (payWarning) {
+    const w = document.createElement('div');
+    w.className = 'err';
+    w.textContent = payWarning;
+    $('status').appendChild(w);
+  }
   updateChips();
+  const unpaid = rows.filter(r => r.external && !payOf(r.id).paid_at);
+  const totalUnpaid = unpaid.reduce((s, r) => s + invAmt(r), 0);
 
   $('summary').innerHTML =
     `<div class="card c-jobs"><div class="ic"><i class="ri-truck-line"></i></div><div><b>${rows.length}</b><span>Jobs</span></div></div>` +
     `<div class="card c-cost"><div class="ic"><i class="ri-wallet-3-line"></i></div><div><b>RM ${money(totalCost)}</b><span>Total TPT INV</span></div></div>` +
-    `<div class="card c-profit"><div class="ic"><i class="ri-line-chart-line"></i></div><div><b>RM ${money(totalProfit)}</b><span>Total profit</span></div></div>`;
+    `<div class="card c-profit"><div class="ic"><i class="ri-line-chart-line"></i></div><div><b>RM ${money(totalProfit)}</b><span>Total profit</span></div></div>` +
+    (payWarning ? '' : `<div class="card c-qty"><div class="ic"><i class="ri-money-dollar-circle-line"></i></div><div><b>RM ${money(totalUnpaid)}</b><span>Unpaid (${unpaid.length} job${unpaid.length === 1 ? '' : 's'})</span></div></div>`);
 
   const cols = shownCols();
   const sums = { inv: totalInv, cost: totalCost, profit: totalProfit };
   $('cols').innerHTML = cols.map(c => `<col style="width:${c.w}px">`).join('');
-  document.querySelector('table').style.minWidth = Math.min(1100, cols.reduce((s, c) => s + c.w, 0)) + 'px';
+  document.querySelector('table').style.minWidth = Math.min(1270, cols.reduce((s, c) => s + c.w, 0)) + 'px';
   $('headrow').innerHTML = cols.map(c => `<th data-key="${c.key}" tabindex="0" class="${c.cls?.startsWith('num') ? 'num' : ''}" title="Click to sort, right-click to choose columns" aria-sort="${c.key !== sortKey ? 'none' : sortDir > 0 ? 'ascending' : 'descending'}">${c.label}${c.key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
 
   $('rows').innerHTML = rows.length ? rows.map(r => `
@@ -666,6 +730,50 @@ $('btn-lastmonth').addEventListener('click', () => monthRange(-1));
 $('btn-all').addEventListener('click', () => setRange('', ''));
 $('btn-csv').addEventListener('click', downloadCsv);
 $('btn-reload').addEventListener('click', loadData);
+
+// ==========================================
+// PAYMENT (saved in the jobs table)
+// ==========================================
+let payQueue = Promise.resolve();   // saves run one at a time, in order
+
+function savePay(id, change, redraw) {
+  const before = payOf(id);
+  const next = { ...before, ...change };
+  pays.set(id, next);
+  if (redraw) render();
+  payQueue = payQueue.then(async () => {
+    try {
+      const row = { payment: payOf(id) };   // one column holds everything
+      const { data, error } = await db.from('jobs').update(row).eq('id', id).select('id');
+      if (error) throw error;
+      // a blocked update returns no error, only no rows
+      if (!data.length) throw new Error('Supabase did not allow the change. Run add_payment_column.sql.');
+    } catch (err) {
+      // put back only the fields this save changed
+      const back = { ...payOf(id) };
+      for (const k in change) back[k] = before[k];
+      pays.set(id, back);
+      render();
+      alert('Not saved: ' + err.message);
+    }
+  });
+}
+
+$('rows').addEventListener('change', (e) => {
+  const box = e.target.closest('.pay');
+  if (!box) return;
+  const id = box.dataset.id;
+  if (e.target.classList.contains('pay-remark')) { savePay(id, { remark: e.target.value.trim() }, false); return; }
+  const paid = e.target.checked;
+  if (!paid && !confirm('Mark this job as unpaid again?')) { e.target.checked = true; return; }
+  savePay(id, { paid_at: paid ? new Date().toISOString() : null }, true);
+});
+$('rows').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('pay-remark')) e.target.blur(); });
+document.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => {
+  payFilter = b.dataset.pay;
+  document.querySelectorAll('[data-pay]').forEach(x => x.classList.toggle('is-active', x === b));
+  render();
+}));
 
 // ==========================================
 // SPECIAL CASE (saved in the job_amendments table)
